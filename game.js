@@ -119,8 +119,13 @@ class Asteroid {
 }
 
 // ── Ship ──────────────────────────────────────────────────────────────────────
+const SHIP_TYPES = {
+  normal: { color: '#fff', scale: 1, radius: 12, multiplier: 1, nose: 21 },
+  mega:   { color: '#b06bff', scale: 2, radius: 24, multiplier: 2, nose: 42 },
+};
+
 class Ship {
-  constructor() { this.reset(); }
+  constructor() { this.type = 'normal'; this.reset(); }
 
   reset() {
     this.x      = W / 2;
@@ -128,11 +133,26 @@ class Ship {
     this.angle  = -Math.PI / 2;
     this.vx     = 0;
     this.vy     = 0;
-    this.radius = 12;
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
     this.dead          = false;
+    this.applyType();
+  }
+
+  applyType() {
+    const t        = SHIP_TYPES[this.type];
+    this.radius    = t.radius;
+    this.color     = t.color;
+    this.scale     = t.scale;
+    this.multiplier = t.multiplier;
+    this.nose      = t.nose;
+  }
+
+  setType(type) {
+    if (!SHIP_TYPES[type] || this.type === type) return;
+    this.type = type;
+    this.applyType();
   }
 
   update(dt) {
@@ -162,9 +182,8 @@ class Ship {
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
-    const NOSE = 21;
-    const ox = this.x + Math.cos(this.angle) * NOSE;
-    const oy = this.y + Math.sin(this.angle) * NOSE;
+    const ox = this.x + Math.cos(this.angle) * this.nose;
+    const oy = this.y + Math.sin(this.angle) * this.nose;
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -173,28 +192,30 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const s = this.scale;
+
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = this.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
-    // Silueta clásica: triángulo con muesca trasera
+    // Silueta clásica: triángulo con muesca trasera (escalada según la nave)
     ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
+    ctx.moveTo( 20 * s,  0);   // nariz
+    ctx.lineTo(-12 * s, -9 * s);   // ala izquierda
+    ctx.lineTo( -7 * s,  0);   // muesca trasera
+    ctx.lineTo(-12 * s,  9 * s);   // ala derecha
     ctx.closePath();
     ctx.stroke();
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
       ctx.beginPath();
-      ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - rand(6, 14), 0);
-      ctx.lineTo(-8,  4);
+      ctx.moveTo(-8 * s, -4 * s);
+      ctx.lineTo((-8 - rand(6, 14)) * s, 0);
+      ctx.lineTo(-8 * s,  4 * s);
       ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
       ctx.stroke();
     }
@@ -307,6 +328,11 @@ function update(dt) {
     return;
   }
 
+  // Alternar tipo de nave (N = nueva nave morada)
+  if (pressed('KeyN')) {
+    ship.setType(ship.type === 'normal' ? 'mega' : 'normal');
+  }
+
   // Disparar
   if (pressed('Space')) {
     bullets.push(...ship.tryShoot());
@@ -327,7 +353,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
+        score += POINTS[a.size] * ship.multiplier;
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
       }
@@ -377,6 +403,15 @@ function drawHUD() {
 
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
+
+  // Indicador de nave morada (multiplicador x2)
+  if (ship.multiplier > 1) {
+    ctx.fillStyle = '#b06bff';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('NAVE MORA  x2', W / 2, 44);
+    ctx.fillStyle = '#fff';
+  }
 
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
