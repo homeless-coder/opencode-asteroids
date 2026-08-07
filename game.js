@@ -15,6 +15,15 @@ window.addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
     e.preventDefault();
 });
+
+// Selección de nave: 1 = blanca (normal), 2 = morada (2x, doble puntos)
+window.addEventListener('keydown', e => {
+  if (e.code === 'Digit1' || e.code === 'Numpad1') {
+    ship && ship.switchType('normal');
+  } else if (e.code === 'Digit2' || e.code === 'Numpad2') {
+    ship && ship.switchType('purple');
+  }
+});
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
 function pressed(code) {
@@ -119,8 +128,30 @@ class Asteroid {
 }
 
 // ── Ship ──────────────────────────────────────────────────────────────────────
+const SHIP_TYPES = {
+  normal: { name: 'BLANCA',  color: '#fff',                 scale: 1, scoreMul: 1 },
+  purple: { name: 'MORADA',  color: '#b066ff',              scale: 2, scoreMul: 2 },
+};
+let shipTypeKey = 'normal';
+
 class Ship {
-  constructor() { this.reset(); }
+  constructor() { this.reset(); this.applyType(); }
+
+  get type()   { return SHIP_TYPES[shipTypeKey]; }
+  get scoreMul() { return this.type.scoreMul; }
+
+  applyType() {
+    const s = this.type.scale;
+    this.radius = 12 * s;
+    this.nose   = 21 * s;
+  }
+
+  switchType(key) {
+    if (!SHIP_TYPES[key] || key === shipTypeKey) return false;
+    shipTypeKey = key;
+    this.applyType();
+    return true;
+  }
 
   reset() {
     this.x      = W / 2;
@@ -128,7 +159,7 @@ class Ship {
     this.angle  = -Math.PI / 2;
     this.vx     = 0;
     this.vy     = 0;
-    this.radius = 12;
+    this.applyType();
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
@@ -162,9 +193,8 @@ class Ship {
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
-    const NOSE = 21;
-    const ox = this.x + Math.cos(this.angle) * NOSE;
-    const oy = this.y + Math.sin(this.angle) * NOSE;
+    const ox = this.x + Math.cos(this.angle) * this.nose;
+    const oy = this.y + Math.sin(this.angle) * this.nose;
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -173,28 +203,29 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const s = this.type.scale;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = this.type.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
     // Silueta clásica: triángulo con muesca trasera
     ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
+    ctx.moveTo( 20 * s,   0);       // nariz
+    ctx.lineTo(-12 * s, -9 * s);    // ala izquierda
+    ctx.lineTo( -7 * s,  0);        // muesca trasera
+    ctx.lineTo(-12 * s,  9 * s);    // ala derecha
     ctx.closePath();
     ctx.stroke();
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
       ctx.beginPath();
-      ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - rand(6, 14), 0);
-      ctx.lineTo(-8,  4);
+      ctx.moveTo(-8 * s, -4 * s);
+      ctx.lineTo((-8 - rand(6, 14)) * s, 0);
+      ctx.lineTo(-8 * s,  4 * s);
       ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
       ctx.stroke();
     }
@@ -327,7 +358,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
+        score += POINTS[a.size] * ship.scoreMul;
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
       }
@@ -352,17 +383,19 @@ function update(dt) {
 
 // ── Draw ──────────────────────────────────────────────────────────────────────
 function drawLifeIcon(x, y) {
+  const s = ship ? ship.type.scale : 1;
+  const color = ship ? ship.type.color : '#fff';
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = color;
   ctx.lineWidth   = 1.2;
   ctx.lineJoin    = 'round';
   ctx.beginPath();
-  ctx.moveTo( 9,  0);
-  ctx.lineTo(-6, -5);
-  ctx.lineTo(-3,  0);
-  ctx.lineTo(-6,  5);
+  ctx.moveTo( 9 * s,   0);
+  ctx.lineTo(-6 * s, -5 * s);
+  ctx.lineTo(-3 * s,  0);
+  ctx.lineTo(-6 * s,  5 * s);
   ctx.closePath();
   ctx.stroke();
   ctx.restore();
@@ -373,14 +406,25 @@ function drawHUD() {
   ctx.font = '15px monospace';
 
   ctx.textAlign = 'left';
-  ctx.fillText(`SCORE  ${score}`, 14, 26);
+  const mulTag = ship && ship.scoreMul > 1 ? ' x2' : '';
+  ctx.fillText(`SCORE  ${score}${mulTag}`, 14, 26);
 
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
 
-  for (let i = 0; i < lives; i++)
-    drawLifeIcon(W - 16 - i * 22, 18);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = ship ? ship.type.color : '#fff';
+  ctx.fillText(`NAVE ${ship ? ship.type.name : ''}`, W - 14, 26);
+  ctx.fillStyle = '#fff';
 
+  for (let i = 0; i < lives; i++)
+    drawLifeIcon(W - 16 - i * 22, 42);
+
+  // Pista de selección
+  ctx.textAlign = 'left';
+  ctx.font = '12px monospace';
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillText('[1] BLANCA   [2] MORADA (2X)', 14, H - 14);
 }
 
 function drawOverlay(title, sub) {
